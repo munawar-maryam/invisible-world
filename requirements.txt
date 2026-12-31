@@ -1,0 +1,3 @@
+# OpenCV 5 no longer ships the face detector this project uses.
+opencv-python>=4.8,<5
+numpy>=1.24
