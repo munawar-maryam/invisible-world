@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Invisible World: see your pulse through your webcam</title>
+<meta name="description" content="Your skin changes colour with every heartbeat. See it live through your camera, with checks that reject readings you can't trust. Nothing is uploaded.">
+<meta property="og:title" content="Invisible World">
+<meta property="og:description" content="See your pulse through your webcam, in your browser. Nothing is uploaded.">
+<meta property="og:image" content="https://meryambutt123-a11y.github.io/invisible-world/pulse.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23fbe3e4'/%3E%3Cpath d='M3 18h7l3-9 5 15 3-6h8' fill='none' stroke='%231b2340' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Invisible World</h1>
+  <p>Your skin changes colour with every heartbeat. It's too faint to see, but your camera catches it.</p>
+</header>
+
+<main>
+  <section class="instrument" aria-label="Pulse reader">
+    <div class="view">
+      <canvas id="picture" width="640" height="480" role="img" aria-label="Camera picture"></canvas>
+      <div id="start" class="start">
+        <button id="camera" class="primary" type="button">Start camera</button>
+        <button id="demo" type="button">Try it without a camera</button>
+        <p id="message" role="status">Everything runs on this device. Your video is never uploaded or saved.</p>
+      </div>
+    </div>
+
+    <div class="result">
+      <p class="bpm"><span id="bpm">--</span> <span class="unit">beats per minute</span></p>
+      <h2>Can you trust this?</h2>
+      <p id="verdict" class="verdict" data-state="idle" role="status">A number appears only after seven checks pass.</p>
+      <ul id="checks"></ul>
+    </div>
+
+    <figure class="paper">
+      <canvas id="trace" role="img" aria-label="Pulse traces from the face and the wall"></canvas>
+      <figcaption>Both lines use the same scale. A wall has no heart, so its line should stay flat.</figcaption>
+    </figure>
+
+    <div id="controls" class="controls" hidden>
+      <label class="switch"><input id="magnify" type="checkbox" checked> Show blood flow</label>
+      <label class="slider">Strength <input id="gain" type="range" min="10" max="150" value="60"></label>
+      <label class="switch"><input id="areas" type="checkbox" checked> Show measured areas</label>
+      <fieldset id="scenarios" hidden>
+        <legend>Try to fool it</legend>
+        <label><input type="radio" name="scenario" value="normal" checked> Real pulse</label>
+        <label><input type="radio" name="scenario" value="none"> No pulse</label>
+        <label><input type="radio" name="scenario" value="lamp"> Flickering lamp</label>
+      </fieldset>
+      <button id="stop" type="button">Stop</button>
+    </div>
+  </section>
+
+  <section class="notes">
+    <div>
+      <h2>For a good reading</h2>
+      <p>Face a window or lamp. Rest your phone or laptop on something solid, keep some plain wall in view, and sit still for about 15 seconds.</p>
+    </div>
+    <div>
+      <h2>How it works</h2>
+      <p>The page averages the colour of your forehead and cheeks in every frame, cancels out changes in brightness, and looks for one steady rhythm. It then runs the same analysis on the wall behind you. If the wall "has a pulse", the reading is thrown out.</p>
+    </div>
+    <div>
+      <h2>What it can't do</h2>
+      <p>This is a student project, not a medical device, so don't use it for health decisions. Dim light, movement and makeup make it less reliable, and so does darker skin, which reflects less of the signal. The checks reduce wrong readings but can't remove them all.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>By Maryam Munawar, built with AI assistance. <a href="https://github.com/meryambutt123-a11y/invisible-world">See the code and the full Python version on GitHub</a></p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
