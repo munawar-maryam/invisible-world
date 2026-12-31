@@ -37,10 +37,26 @@ test("a face with no pulse gets no BPM", () => {
   assert.ok(failed(reading).includes("Clear rhythm"));
 });
 
-test("only the wall test catches a pulsing lamp", () => {
+test("a pulsing lamp gets no BPM, and the wall gives it away", () => {
   const reading = watch({ scenario: "lamp" });
-  assert.ok(Math.abs(reading.raw - 72) < 2);
-  assert.deepEqual(failed(reading), ["Wall test"]);
+  assert.equal(reading.bpm, null);
+  assert.ok(failed(reading).includes("Wall test"));
+});
+
+test("finds a weak pulse while the room light changes colour", () => {
+  const drift = (pixels, time) => {
+    // About 1.6 Hz, on face and wall alike, and stronger than the pulse.
+    const light = Math.sin(2 * Math.PI * (1.6 * time + 0.3 * Math.sin(time)));
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] *= 1 + 0.003 * light;
+      pixels[i + 1] *= 1 + 0.012 * light;
+      pixels[i + 2] *= 1 - 0.006 * light;
+    }
+    return pixels;
+  };
+  const reading = watch({}, { change: drift, seconds: 20 });
+  assert.equal(reading.verdict, "trusted");
+  assert.ok(Math.abs(reading.bpm - 72) < 2, `got ${reading.bpm}`);
 });
 
 test("rejects a dark picture", () => {
