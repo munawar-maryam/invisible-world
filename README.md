@@ -4,6 +4,8 @@
 
 ### [Try it in your browser](https://meryambutt123-a11y.github.io/invisible-world/)
 
+[![Start screen: a person drawn entirely in blood vessels](docs/plate.png)](https://meryambutt123-a11y.github.io/invisible-world/)
+
 Nothing to install, and it works on phones. Your video never leaves your device. No camera? The page has a simulated person you can use to try to fool it.
 
 ![Blood flow mode on the built-in synthetic scene](docs/blood.gif)
@@ -85,6 +87,7 @@ python -m invisible_world --video clip.mp4 --mode blood --output result.mp4
 | `docs/face.js` | Face detector, skin and wall areas |
 | `docs/scene.js` | The simulated person |
 | `docs/app.js` | Camera, controls, drawing |
+| `docs/vessels.js` | The figure, grown by `tools/grow_vessels.mjs` |
 
 ## Testing
 
@@ -114,8 +117,9 @@ The methods come from published research. This is an independent implementation:
 - Wu et al., *Eulerian Video Magnification for Revealing Subtle Changes in the World*, SIGGRAPH 2012
 - Wang et al., *Algorithmic Principles of Remote PPG*, IEEE Transactions on Biomedical Engineering, 2017
 - Lucas and Kanade, *An Iterative Image Registration Technique*, 1981
+- Runions et al., *Modeling and Visualization of Leaf Venation Patterns*, SIGGRAPH 2005 (the blood vessel figure)
 - Viola and Jones, *Rapid Object Detection using a Boosted Cascade of Simple Features*, 2001
 
-The face detector data in `docs/cascade.js` comes from OpenCV and keeps its own Intel licence, included in that file.
+The face detector data in `docs/cascade.js` comes from OpenCV and keeps its own Intel licence, included in that file. The Grenze typefaces are by Omnibus-Type, under the SIL Open Font License.
 
 Project by Maryam Munawar. [MIT licence](LICENSE).
