@@ -38,7 +38,7 @@
 
     <figure class="paper">
       <canvas id="trace" role="img" aria-label="Pulse traces from the face and the wall"></canvas>
-      <figcaption>Both lines use the same scale. A wall has no heart, so its line should stay flat.</figcaption>
+      <figcaption>Both lines use the same scale. A wall has no heart, so its waves are only changes in the room light.</figcaption>
     </figure>
 
     <div id="controls" class="controls" hidden>
@@ -58,11 +58,11 @@
   <section class="notes">
     <div>
       <h2>For a good reading</h2>
-      <p>Face a window or lamp. Rest your phone or laptop on something solid, keep some plain wall in view, and sit still for about 15 seconds.</p>
+      <p>Face a window or lamp. Rest your phone or laptop on something solid, keep some plain wall in view, and sit still for about 15 seconds. The blood flow view switches on by itself after the first trusted reading.</p>
     </div>
     <div>
       <h2>How it works</h2>
-      <p>The page averages the colour of your forehead and cheeks in every frame, cancels out changes in brightness, and looks for one steady rhythm. It then runs the same analysis on the wall behind you. If the wall "has a pulse", the reading is thrown out.</p>
+      <p>The page averages the colour of your forehead and cheeks in every frame, cancels out changes in brightness, and looks for one steady rhythm. It also watches the wall behind you, subtracts any light changes the wall shows too, and throws the reading out if the wall seems to have your pulse.</p>
     </div>
     <div>
       <h2>What it can't do</h2>

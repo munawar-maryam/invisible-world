@@ -24,24 +24,25 @@ export class FaceScene {
     const { width, height } = this;
     const image = new Float32Array(3 * width * height);
     const skin = new Float32Array(width * height);
+    const size = Math.min(1, height / 480); // drawn for a 480-pixel-high picture
     const paint = (inside, colour, isSkin = false) => {
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
-          if (!inside(x, y)) continue;
+          if (!inside(x / size, y / size)) continue;
           image.set(colour, 3 * (y * width + x));
           skin[y * width + x] = isSkin ? 1 : 0;
         }
       }
     };
     const oval = (cx, cy, rx, ry) => (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-    const cx = width / 2;
-    const cy = height * 0.46;
+    const cx = width / size / 2;
+    const cy = (height / size) * 0.46;
 
     for (let i = 0; i < width * height; i++) {
       const shade = 165 - (25 * (i % width)) / width;
       image.set([shade, shade, shade * 0.95], 3 * i);
     }
-    paint(oval(cx, height + 30, 175, 130), [44, 98, 112]);
+    paint(oval(cx, height / size + 30, 175, 130), [44, 98, 112]);
     paint((x, y) => Math.abs(x - cx) < 38 && y > cy + 80 && y < cy + 165, [185, 135, 105], true);
     paint(oval(cx, cy - 25, 108, 128), [50, 40, 35]);
     paint(oval(cx, cy + 8, 90, 120), [205, 155, 125], true);
@@ -73,13 +74,14 @@ export class FaceScene {
     const { pulse, lamp } = SCENARIOS[this.scenario];
     const beat = this.beat(time);
     const mask = noise.length - 1;
+    const [red, green, blue] = PULSE_COLOUR.map((v) => v * beat);
     let n = 0;
-    for (let i = 0; i < skin.length; i++) {
-      if (i % 1024 === 0) n = Math.floor(Math.random() * noise.length);
-      const change = beat * (pulse * skin[i] + lamp);
-      for (let c = 0; c < 3; c++) {
-        pixels[4 * i + c] = base[3 * i + c] * (1 - change * PULSE_COLOUR[c]) + noise[n++ & mask];
-      }
+    for (let i = 0, p = 0, q = 0; i < skin.length; i++, p += 3, q += 4) {
+      if ((i & 1023) === 0) n = Math.floor(Math.random() * noise.length);
+      const change = pulse * skin[i] + lamp;
+      pixels[q] = base[p] * (1 - change * red) + noise[n++ & mask];
+      pixels[q + 1] = base[p + 1] * (1 - change * green) + noise[n++ & mask];
+      pixels[q + 2] = base[p + 2] * (1 - change * blue) + noise[n++ & mask];
     }
     return pixels;
   }

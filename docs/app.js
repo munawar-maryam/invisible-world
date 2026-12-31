@@ -4,6 +4,7 @@ import { ColourMagnifier, PulseMonitor, TimedBuffer } from "./core.js";
 import { FaceScene } from "./scene.js";
 
 const $ = (id) => document.getElementById(id);
+const PICTURE_SIZE = 480; // longest side in pixels; small enough for older laptops
 const picture = $("picture");
 const pen = picture.getContext("2d", { willReadFrequently: true });
 
@@ -11,6 +12,8 @@ let monitor = new PulseMonitor();
 let magnifier = new ColourMagnifier();
 let clock = new TimedBuffer(2);
 let stopSource = null; // ends the current camera or demo
+let busy = 0; // average milliseconds of work per frame
+let revealWhenTrusted = false;
 let shownChecks = "";
 const IDLE = $("verdict").textContent;
 
@@ -23,9 +26,17 @@ const MESSAGES = {
 
 function processFrame(image, time) {
   const { data, width, height } = image;
+  const began = performance.now();
   clock.push(time, [0]);
   // Always measure the untouched frame, before any magnification.
   const reading = monitor.update(data, width, height, time);
+  // Colour flashing on the screen can light up a face in a dim room, so the
+  // camera view stays plain until the first trusted reading.
+  if (revealWhenTrusted && reading.verdict === "trusted") {
+    revealWhenTrusted = false;
+    $("magnify").checked = true;
+    $("gain").disabled = false;
+  }
   if ($("magnify").checked) {
     magnifier.gain = Number($("gain").value);
     magnifier.apply(data, width, height, clock.duration > 0.5 ? clock.rate : 30);
@@ -33,10 +44,12 @@ function processFrame(image, time) {
   pen.putImageData(image, 0, 0);
   if ($("areas").checked) markAreas(reading);
   showReading(reading);
+  busy += 0.05 * (performance.now() - began - busy);
+  monitor.overloaded = busy > 45;
 }
 
 function markAreas({ skin, wall }) {
-  pen.font = "16px sans-serif";
+  pen.font = "13px sans-serif";
   const mark = (box, colour, label) => {
     pen.lineWidth = 2;
     pen.strokeStyle = colour;
@@ -56,8 +69,10 @@ function markAreas({ skin, wall }) {
 let lastWave = null;
 function showReading(reading) {
   $("bpm").textContent = reading.bpm ? Math.round(reading.bpm) : "--";
+  // The wall test explains the others when it fails, so mention it first.
+  const failed = reading.checks.filter((c) => c.passed === false);
   const blocker =
-    reading.checks.find((c) => c.passed === false) ?? reading.checks.find((c) => c.passed === null);
+    failed.find((c) => c.name === "Wall test") ?? failed[0] ?? reading.checks.find((c) => c.passed === null);
   const text =
     blocker && reading.verdict !== "trusted"
       ? `${MESSAGES[reading.verdict]}. ${blocker.detail}`
@@ -142,6 +157,12 @@ function begin(width, height, isDemo) {
   $("scenarios").hidden = !isDemo;
 }
 
+function showBloodFlow(now) {
+  revealWhenTrusted = !now;
+  $("magnify").checked = now;
+  $("gain").disabled = !now;
+}
+
 function restart() {
   monitor = new PulseMonitor();
   magnifier = new ColourMagnifier();
@@ -205,10 +226,11 @@ async function startCamera() {
     if (running) stop("The camera was disconnected. Press Start camera to try again.");
   });
   const size = () => {
-    const shrink = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+    const shrink = Math.min(1, PICTURE_SIZE / Math.max(video.videoWidth, video.videoHeight));
     return [Math.round(video.videoWidth * shrink), Math.round(video.videoHeight * shrink)];
   };
   begin(...size(), false);
+  showBloodFlow(false);
 
   let lastSeen = -1;
   const handle = (now) => {
@@ -233,11 +255,12 @@ async function startCamera() {
 }
 
 function startDemo() {
-  const scene = new FaceScene();
+  const scene = new FaceScene({ width: PICTURE_SIZE, height: PICTURE_SIZE * 0.75 });
   let running = true;
   let last = -Infinity;
   stopSource = () => (running = false);
   begin(scene.width, scene.height, true);
+  showBloodFlow(true);
   const choose = () => {
     scene.scenario = document.querySelector("[name=scenario]:checked").value;
     restart();
@@ -260,6 +283,7 @@ $("camera").addEventListener("click", startCamera);
 $("demo").addEventListener("click", startDemo);
 $("stop").addEventListener("click", () => stop());
 $("magnify").addEventListener("change", (event) => {
+  revealWhenTrusted = false;
   $("gain").disabled = !event.target.checked;
   magnifier = new ColourMagnifier();
 });

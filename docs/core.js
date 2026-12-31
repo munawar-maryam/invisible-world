@@ -1,11 +1,12 @@
-// Pulse measurement and the trust rules: the same maths and limits as the
-// Python app (pulse.py, spectrum.py, trust.py and monitor.py).
+// Pulse measurement and the trust rules. The maths and limits match the Python
+// app (pulse.py, spectrum.py, trust.py and monitor.py), with one extra step:
+// light changes seen on the wall are subtracted from the skin.
 
 import { FaceTracker, WallPatch, foreheadIsSkin, meanColour, skinBoxes } from "./face.js";
 
 export const PULSE_BAND = [0.7, 3.0]; // Hz, i.e. 42 to 180 beats per minute
 const PEAK_HALF_WIDTH = 0.17;
-const WINDOW_SECONDS = 12;
+const WINDOW_SECONDS = 18;
 const UPDATE_SECONDS = 0.5;
 
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
@@ -53,6 +54,17 @@ export class TimedBuffer {
   }
 }
 
+/** Average pairs of samples when there are plenty: 15 a second is enough for
+    a pulse, and the analysis runs about four times faster. */
+function thin(samples, rate) {
+  if (rate < 24) return [samples, rate];
+  const half = [];
+  for (let i = samples.length % 2; i < samples.length; i += 2) {
+    half.push(samples[i].map((v, c) => (v + samples[i + 1][c]) / 2));
+  }
+  return [half, rate / 2];
+}
+
 /** Mean skin colours ([r, g, b] per frame) to a pulse wave, with the POS
     method (Wang et al., 2017). Brightness changes hit all three channels
     equally, and this projection cancels them. */
@@ -71,6 +83,44 @@ export function posSignal(rgb, rate) {
     wave.forEach((v, i) => (out[start + i] += (v - middle) / length));
   }
   return out;
+}
+
+/** Each colour as a fraction of its own recent average, minus one. */
+function ripple(rgb, rate) {
+  const reach = Math.max(4, Math.round(0.8 * rate));
+  return rgb.map((colour, i) => {
+    const near = rgb.slice(Math.max(0, i - reach), i + reach + 1);
+    return colour.map((v, c) => v / Math.max(1e-6, mean(near.map((n) => n[c]))) - 1);
+  });
+}
+
+/** Remove light changes that the wall shows too: a lamp, the sky or this very
+    screen lighting the room. Least squares finds how strongly each wall colour
+    shows up in the skin. The wall has no heart, so your pulse is left alone. */
+export function removeRoomLight(skin, wall, rate) {
+  const face = ripple(skin, rate);
+  const room = ripple(wall, rate);
+  const dot = (a, i, b, j) => a.reduce((sum, row, k) => sum + row[i] * b[k][j], 0);
+  const m = [0, 1, 2].map((i) => [0, 1, 2].map((j) => dot(room, i, room, j)));
+  const ridge = 1e-3 * (m[0][0] + m[1][1] + m[2][2]) + 1e-12;
+  m.forEach((row, i) => {
+    row[i] += ridge;
+    row.push(...[0, 1, 2].map((c) => dot(room, i, face, c)));
+  });
+  // Gauss-Jordan elimination on the 3 by 3 system, for all three skin colours.
+  for (let i = 0; i < 3; i++) {
+    const pivot = m[i][i];
+    m[i] = m[i].map((v) => v / pivot);
+    for (let j = 0; j < 3; j++) {
+      if (j !== i) {
+        const f = m[j][i];
+        m[j] = m[j].map((v, k) => v - f * m[i][k]);
+      }
+    }
+  }
+  return face.map((row, k) =>
+    row.map((v, c) => 1 + v - [0, 1, 2].reduce((sum, i) => sum + m[i][3 + c] * room[k][i], 0)),
+  );
 }
 
 /** Remove slow drift: a least-squares quadratic on x in [-1, 1]. */
@@ -142,9 +192,13 @@ export const LIMITS = {
   wallSize: 0.5,
 };
 
+/** Does the wall show the face's rhythm, at a similar size? */
+const sameRhythm = (face, wall) =>
+  wall.share >= LIMITS.wallShare && wall.amplitude >= LIMITS.wallSize * face.amplitude;
+
 const check = (name, passed, detail) => ({ name, passed, detail });
 
-export function runChecks({ seconds, rate, brightness, travel, face, wall, recent, wallVisible }) {
+export function runChecks({ seconds, rate, brightness, travel, face, wall, recent, wallVisible, fromLight, overloaded }) {
   const percent = face && Math.round(face.share * 100);
   const spread = Math.max(...recent) - Math.min(...recent);
   const [dark, bright] = LIMITS.brightness;
@@ -153,7 +207,7 @@ export function runChecks({ seconds, rate, brightness, travel, face, wall, recen
       ? check("Enough data", null, `Hold still for ${Math.ceil(LIMITS.seconds - seconds)} more seconds`)
       : check("Enough data", true, `${Math.round(seconds)} seconds recorded`),
     rate < LIMITS.frameRate
-      ? check("Frame rate", false, `Only ${Math.round(rate)} frames a second. Add light or close other apps`)
+      ? check("Frame rate", false, `Only ${Math.round(rate)} frames a second. ${overloaded ? "Close other tabs and apps" : "Add light, since cameras slow down in dim rooms"}`)
       : check("Frame rate", true, `${Math.round(rate)} frames a second`),
     brightness < dark
       ? check("Light", false, "Too dark. Face a window or lamp")
@@ -174,7 +228,9 @@ export function runChecks({ seconds, rate, brightness, travel, face, wall, recen
       ? check("Wall test", false, "Move so some plain background shows beside you")
       : !face || !wall
         ? check("Wall test", null, "Waiting for data")
-        : wall.share >= LIMITS.wallShare && wall.amplitude >= LIMITS.wallSize * face.amplitude
+        : fromLight
+          ? check("Wall test", false, "This rhythm is on the wall too, so it's the light and not you")
+        : sameRhythm(face, wall)
           ? check("Wall test", false, "The wall has this pulse too, so it isn't yours")
           : check("Wall test", true, "The wall has no matching pulse"),
   ];
@@ -194,6 +250,8 @@ function percentile(values, p) {
 }
 
 export class PulseMonitor {
+  overloaded = false; // set by the page when frames take too long to process
+
   constructor() {
     this.tracker = new FaceTracker();
     this.wallPatch = new WallPatch();
@@ -214,7 +272,7 @@ export class PulseMonitor {
   update(rgba, width, height, time) {
     // After a pause (a hidden tab, say) the old samples no longer connect.
     if (this.skin.times.length && time - this.skin.times.at(-1) > 1) this.reset();
-    const face = this.tracker.update(rgba, width, height);
+    const face = this.tracker.update(rgba, width, height, time);
     if (!face) {
       if (this.skin.times.length) this.reset();
       return this.reading;
@@ -240,19 +298,27 @@ export class PulseMonitor {
 
   analyse() {
     const { skin, wall, recent, reading } = this;
-    const colours = skin.uniform();
-    const wave = posSignal(colours, skin.rate);
+    const [colours, rate] = thin(skin.uniform(), skin.rate);
+    let wave = posSignal(colours, rate);
     let facePeak = null;
     let wallPeak = null;
     let wallWave = [];
+    let fromLight = false;
     if (skin.duration >= LIMITS.seconds) {
-      facePeak = findPeak(wave, skin.rate);
+      facePeak = findPeak(wave, rate);
+      if (wall.duration >= LIMITS.seconds) {
+        const [room] = thin(wall.uniform(), skin.rate);
+        wallWave = posSignal(room, rate);
+        const before = facePeak;
+        const wallBefore = findPeak(wallWave, rate, before.frequency);
+        wave = posSignal(removeRoomLight(colours.slice(-room.length), room.slice(-colours.length), rate), rate);
+        facePeak = findPeak(wave, rate);
+        wallPeak = findPeak(wallWave, rate, facePeak.frequency);
+        // A rhythm that vanishes along with the room light was never a pulse.
+        fromLight = facePeak.share < LIMITS.share && before.share >= LIMITS.share && sameRhythm(before, wallBefore);
+      }
       recent.push(facePeak.frequency * 60);
       if (recent.length > 10) recent.shift();
-      if (wall.duration >= LIMITS.seconds) {
-        wallWave = posSignal(wall.uniform(), wall.rate);
-        wallPeak = findPeak(wallWave, wall.rate, facePeak.frequency);
-      }
     }
     const spans = [0, 1].map((axis) => {
       const track = this.position.values.map((p) => p[axis]);
@@ -267,6 +333,8 @@ export class PulseMonitor {
       wall: wallPeak,
       recent,
       wallVisible: Boolean(this.wallPatch.box),
+      fromLight,
+      overloaded: this.overloaded,
     });
     const outcome = verdict(checks);
     Object.assign(reading, {
@@ -296,60 +364,77 @@ export class ColourMagnifier {
     this.a2 = (1 - (high - low) + low * high) / a0;
   }
 
+  /** Which cell each column or row falls in, and how to blend its neighbours. */
+  static layout(length, cells) {
+    const cell = new Uint16Array(length);
+    const first = new Uint16Array(length);
+    const blend = new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+      cell[i] = Math.floor((i * cells) / length);
+      const at = Math.max(0, Math.min(cells - 1, ((i + 0.5) * cells) / length - 0.5));
+      first[i] = Math.min(cells - 2, Math.floor(at));
+      blend[i] = at - first[i];
+    }
+    return { cell, first, blend };
+  }
+
+  start(width, height) {
+    this.shape = `${width}x${height}`;
+    this.cols = Math.round(width / CELL);
+    this.rows = Math.round(height / CELL);
+    this.across = ColourMagnifier.layout(width, this.cols);
+    this.down = ColourMagnifier.layout(height, this.rows);
+    const size = this.cols * this.rows * 3;
+    this.first = null;
+    this.s1 = new Float32Array(size);
+    this.s2 = new Float32Array(size);
+    this.change = new Float32Array(size);
+    this.line = new Float32Array(this.cols * 3);
+    this.rate = 0;
+  }
+
   /** Exaggerates colour changes in place. A pulse is smaller than one pixel
       level, so each cell averages hundreds of pixels to dig it out. */
   apply(rgba, width, height, rate) {
-    const cols = Math.round(width / CELL);
-    const rows = Math.round(height / CELL);
-    const size = cols * rows * 3;
-    const cells = new Float32Array(size);
+    if (this.shape !== `${width}x${height}`) this.start(width, height);
+    const { cols, rows, across, down, change, line, s1, s2 } = this;
+    const cells = new Float32Array(change.length);
     const counts = new Uint32Array(cols * rows);
-    for (let y = 0; y < height; y++) {
-      const row = Math.floor((y * rows) / height) * cols;
-      for (let x = 0; x < width; x++) {
-        const cell = row + Math.floor((x * cols) / width);
-        const at = 4 * (y * width + x);
+    for (let y = 0, at = 0; y < height; y++) {
+      const row = down.cell[y] * cols;
+      for (let x = 0; x < width; x++, at += 4) {
+        const cell = row + across.cell[x];
         cells[3 * cell] += rgba[at];
         cells[3 * cell + 1] += rgba[at + 1];
         cells[3 * cell + 2] += rgba[at + 2];
         counts[cell]++;
       }
     }
-    for (let i = 0; i < size; i++) cells[i] /= counts[Math.floor(i / 3)];
+    for (let i = 0; i < cells.length; i++) cells[i] /= counts[(i / 3) | 0];
 
-    if (this.first?.length !== size) {
-      this.first = cells.slice();
-      this.s1 = new Float32Array(size);
-      this.s2 = new Float32Array(size);
-      this.rate = 0;
-    }
+    this.first ??= cells.slice();
     if (!this.rate || Math.abs(rate - this.rate) > 0.2 * this.rate) this.design(rate);
-    const change = new Float32Array(size);
-    for (let i = 0; i < size; i++) {
+    for (let i = 0; i < cells.length; i++) {
       const x = cells[i] - this.first[i];
-      const y = this.b * x + this.s1[i];
-      this.s1[i] = this.s2[i] - this.a1 * y;
-      this.s2[i] = -this.b * x - this.a2 * y;
+      const y = this.b * x + s1[i];
+      s1[i] = s2[i] - this.a1 * y;
+      s2[i] = -this.b * x - this.a2 * y;
       change[i] = Math.max(-70, Math.min(70, this.gain * y));
     }
 
     // Spread the cell values smoothly back over the full picture.
-    for (let y = 0; y < height; y++) {
-      const cy = Math.max(0, Math.min(rows - 1, ((y + 0.5) * rows) / height - 0.5));
-      const y0 = Math.min(rows - 2, Math.floor(cy));
-      const fy = cy - y0;
-      for (let x = 0; x < width; x++) {
-        const cx = Math.max(0, Math.min(cols - 1, ((x + 0.5) * cols) / width - 0.5));
-        const x0 = Math.min(cols - 2, Math.floor(cx));
-        const fx = cx - x0;
-        const p = 3 * (y0 * cols + x0);
-        const q = p + 3 * cols;
-        const at = 4 * (y * width + x);
-        for (let c = 0; c < 3; c++) {
-          rgba[at + c] +=
-            (change[p + c] * (1 - fx) + change[p + 3 + c] * fx) * (1 - fy) +
-            (change[q + c] * (1 - fx) + change[q + 3 + c] * fx) * fy;
-        }
+    for (let y = 0, at = 0; y < height; y++) {
+      const above = down.first[y] * cols * 3;
+      const fy = down.blend[y];
+      for (let i = 0; i < line.length; i++) {
+        line[i] = change[above + i] + fy * (change[above + line.length + i] - change[above + i]);
+      }
+      for (let x = 0; x < width; x++, at += 4) {
+        const p = 3 * across.first[x];
+        const fx = across.blend[x];
+        rgba[at] += line[p] + fx * (line[p + 3] - line[p]);
+        rgba[at + 1] += line[p + 1] + fx * (line[p + 4] - line[p + 1]);
+        rgba[at + 2] += line[p + 2] + fx * (line[p + 5] - line[p + 2]);
       }
     }
   }

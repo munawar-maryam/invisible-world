@@ -5,8 +5,8 @@
 import { STAGES } from "./cascade.js";
 
 const WINDOW = 24;
-const DETECT_WIDTH = 320;
-const MIN_FACE = 50;
+const DETECT_WIDTH = 240;
+const MIN_FACE = 40;
 
 // Skin areas as fractions of the face box: forehead, then the two cheeks.
 const FOREHEAD = [0.3, 0.08, 0.4, 0.15];
@@ -178,19 +178,24 @@ export function detectFace(rgba, width, height, last = null) {
 }
 
 export class FaceTracker {
-  constructor(detectEvery = 5, smoothing = 0.25) {
-    Object.assign(this, { detectEvery, smoothing, count: 0, misses: 0, box: null });
+  constructor(detectEvery = 0.3, smoothing = 0.4) {
+    Object.assign(this, { detectEvery, smoothing, last: -Infinity, misses: 0, box: null });
   }
 
-  update(rgba, width, height) {
-    if (this.count++ % this.detectEvery === 0) {
+  update(rgba, width, height, time) {
+    if (time - this.last >= this.detectEvery) {
+      this.last = time;
       const found = detectFace(rgba, width, height, this.misses ? null : this.box);
       if (found) {
         this.misses = 0;
-        this.box = this.box
-          ? this.box.map((v, i) => v + this.smoothing * (found[i] - v))
-          : found;
-      } else if (++this.misses >= 6) {
+        // Detection jitters by a pixel or two even for a still head. Ignore that,
+        // since a shifting skin area changes colour and looks like a pulse.
+        const shift = this.box && Math.max(...found.map((v, i) => Math.abs(v - this.box[i])));
+        if (!this.box) this.box = found;
+        else if (shift > 0.05 * this.box[2]) {
+          this.box = this.box.map((v, i) => v + this.smoothing * (found[i] - v));
+        }
+      } else if (++this.misses >= 4) {
         this.box = null;
       }
     }
