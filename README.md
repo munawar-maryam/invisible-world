@@ -77,7 +77,7 @@ python -m invisible_world --video clip.mp4 --mode blood --output result.mp4
 | `synthetic.py` | Scenes with known answers |
 | `app.py`, `panel.py` | Window, keys, recording, drawing |
 
-**In the browser.** `docs/` holds a JavaScript port with no libraries. The signal maths gives the same results as the Python code. The face detector is a from-scratch version of the Viola-Jones search, using OpenCV's trained data. The page's security policy blocks it from making network connections.
+**In the browser.** `docs/` holds a JavaScript port with no libraries. It uses the same pulse method and trust limits as the Python code, plus one extra step: light changes that also appear on the wall are subtracted from the skin, which helps in rooms with changing light. The face detector is a from-scratch version of the Viola-Jones search, using OpenCV's trained data. The page's security policy blocks it from making network connections.
 
 | File | Job |
 |---|---|
