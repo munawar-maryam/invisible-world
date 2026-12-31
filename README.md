@@ -2,11 +2,15 @@
 
 **See a pulse in someone's face and vibrations too small for the eye, live, with an ordinary webcam.**
 
+### [Try it in your browser](https://meryambutt123-a11y.github.io/invisible-world/)
+
+Nothing to install, and it works on phones. Your video never leaves your device. No camera? The page has a simulated person you can use to try to fool it.
+
 ![Blood flow mode on the built-in synthetic scene](docs/blood.gif)
 
 *The built-in demo: a computer-made face with a known pulse of 72 BPM. The colour change is far too small to see without magnification.*
 
-No special hardware, no GPU, no cloud. Python, OpenCV and NumPy only. Video never leaves your computer.
+No special hardware, no GPU, no cloud. There are two versions: a **web page** with pulse, blood flow and trust checks, and a **Python app** that adds motion magnification and vibration measurement.
 
 ## Can you trust this?
 
@@ -26,7 +30,7 @@ The **wall test** is a control experiment. The same analysis runs on a patch of 
 
 ![Pulse mode with all checks passed](docs/pulse.png)
 
-## Run it
+## Run the Python app
 
 Needs Python 3.10 or newer.
 
@@ -73,9 +77,18 @@ python -m invisible_world --video clip.mp4 --mode blood --output result.mp4
 | `synthetic.py` | Scenes with known answers |
 | `app.py`, `panel.py` | Window, keys, recording, drawing |
 
+**In the browser.** `docs/` holds a JavaScript port with no libraries. The signal maths gives the same results as the Python code. The face detector is a from-scratch version of the Viola-Jones search, using OpenCV's trained data. The page's security policy blocks it from making network connections.
+
+| File | Job |
+|---|---|
+| `docs/core.js` | Pulse, trust checks, colour magnifier |
+| `docs/face.js` | Face detector, skin and wall areas |
+| `docs/scene.js` | The simulated person |
+| `docs/app.js` | Camera, controls, drawing |
+
 ## Testing
 
-`pip install pytest`, then `pytest`. The tests use synthetic scenes with known answers:
+Python: `pip install pytest`, then `pytest`. Browser version: `node --test tests/web.test.mjs`. Both use synthetic scenes with known answers:
 
 - pulses of 50, 72, 95 and 130 BPM are read to within 2 BPM
 - a face with no pulse never gets a BPM
@@ -102,5 +115,7 @@ The methods come from published research. This is an independent implementation:
 - Wang et al., *Algorithmic Principles of Remote PPG*, IEEE Transactions on Biomedical Engineering, 2017
 - Lucas and Kanade, *An Iterative Image Registration Technique*, 1981
 - Viola and Jones, *Rapid Object Detection using a Boosted Cascade of Simple Features*, 2001
+
+The face detector data in `docs/cascade.js` comes from OpenCV and keeps its own Intel licence, included in that file.
 
 Project by Maryam Munawar. [MIT licence](LICENSE).
