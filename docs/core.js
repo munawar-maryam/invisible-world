@@ -223,7 +223,8 @@ export function runChecks({ seconds, rate, brightness, travel, face, wall, recen
           face.share >= LIMITS.share ? `${percent}% of the signal is one rhythm` : `Weak: only ${percent}% is one rhythm`),
     recent.length < 6
       ? check("Steady reading", null, "Watching for jumps")
-      : check("Steady reading", spread <= LIMITS.spread, `Varies by ${Math.round(spread)} BPM`),
+      : check("Steady reading", spread <= LIMITS.spread,
+          spread < 1 ? "Not jumping around" : `Varies by ${Math.round(spread)} BPM`),
     !wallVisible
       ? check("Wall test", false, "Move so some plain background shows beside you")
       : !face || !wall

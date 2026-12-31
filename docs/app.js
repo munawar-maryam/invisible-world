@@ -2,9 +2,11 @@
 
 import { ColourMagnifier, PulseMonitor, TimedBuffer } from "./core.js";
 import { FaceScene } from "./scene.js";
+import { ARTERIES, BANDS, VEINS } from "./vessels.js";
 
 const $ = (id) => document.getElementById(id);
 const PICTURE_SIZE = 480; // longest side in pixels; small enough for older laptops
+const INK = "#1b1147";
 const picture = $("picture");
 const pen = picture.getContext("2d", { willReadFrequently: true });
 
@@ -49,21 +51,24 @@ function processFrame(image, time) {
 }
 
 function markAreas({ skin, wall }) {
-  pen.font = "13px sans-serif";
+  pen.font = "600 15px Grenze, serif";
   const mark = (box, colour, label) => {
-    pen.lineWidth = 2;
-    pen.strokeStyle = colour;
-    pen.strokeRect(...box);
+    for (const [width, ink] of [[4, INK], [2, colour]]) {
+      pen.lineWidth = width;
+      pen.strokeStyle = ink;
+      pen.strokeRect(...box);
+    }
     if (!label) return;
     const y = box[1] > 24 ? box[1] - 7 : box[1] + box[3] + 18;
     pen.lineWidth = 4;
-    pen.strokeStyle = "#1b2340";
+    pen.lineJoin = "round";
+    pen.strokeStyle = INK;
     pen.strokeText(label, box[0], y);
     pen.fillStyle = "#fff";
     pen.fillText(label, box[0], y);
   };
-  skin.forEach((box, i) => mark(box, "#7be0c3", i === 0 && "skin"));
-  if (wall) mark(wall, "#ffd27a", "wall test");
+  skin.forEach((box, i) => mark(box, "#ffb3bc", i === 0 && "skin"));
+  if (wall) mark(wall, "#a9c0ff", "wall test");
 }
 
 let lastWave = null;
@@ -77,6 +82,14 @@ function showReading(reading) {
     blocker && reading.verdict !== "trusted"
       ? `${MESSAGES[reading.verdict]}. ${blocker.detail}`
       : MESSAGES[reading.verdict];
+  // The heart beats at your rate, and stands still until the reading is trusted.
+  const heart = $("heart");
+  heart.classList.toggle("beating", Boolean(reading.bpm));
+  const beat = reading.bpm ? `${(60 / reading.bpm).toFixed(2)}s` : "";
+  if (heart.dataset.beat !== beat) {
+    heart.dataset.beat = beat;
+    heart.style.setProperty("--beat", beat || "1s");
+  }
   const box = $("verdict");
   // Only touch the page when the words change, so screen readers aren't flooded.
   if (box.textContent !== text) box.textContent = text;
@@ -104,57 +117,81 @@ function showReading(reading) {
   }
 }
 
-/** Two traces on the squared paper used for heart recordings. */
+/** Two traces in the page's two inks, with a faint line for every second. */
 function drawTrace({ wave = [], wallWave = [] } = {}) {
   const canvas = $("trace");
   const ratio = window.devicePixelRatio || 1;
   const { clientWidth: width, clientHeight: height } = canvas;
+  if (!width) return;
   canvas.width = width * ratio;
   canvas.height = height * ratio;
   const c = canvas.getContext("2d");
   c.scale(ratio, ratio);
-  for (const [gap, colour] of [[8, "#f8d5d8"], [40, "#eba9af"]]) {
-    c.beginPath();
-    for (let x = 0.5; x < width; x += gap) c.rect(x, 0, 0, height);
-    for (let y = 0.5; y < height; y += gap) c.rect(0, y, width, 0);
-    c.strokeStyle = colour;
-    c.lineWidth = 1;
-    c.stroke();
+  const left = 72;
+  const seconds = Math.max(1, monitor.skin.duration);
+  c.strokeStyle = "#b9c9cf";
+  c.lineWidth = 1;
+  c.beginPath();
+  for (let s = 0; s <= seconds; s++) {
+    const x = Math.round(width - (s / seconds) * (width - left)) - 0.5;
+    c.moveTo(x, 0);
+    c.lineTo(x, height);
   }
+  c.stroke();
   const limit = wave.reduce((most, v) => Math.max(most, Math.abs(v)), 1e-9);
-  const left = 64;
-  const line = (values, middle, reach, colour, label) => {
-    c.fillStyle = "#1b2340";
-    c.font = "16px 'Gill Sans', 'Trebuchet MS', sans-serif";
-    c.fillText(label, 16, middle + 5);
+  const line = (values, middle, colour, label) => {
+    c.fillStyle = INK;
+    c.font = "600 20px Grenze, serif";
+    c.fillText(label, 0, middle + 6);
     c.beginPath();
-    if (values.length > 1) {
-      values.forEach((v, i) => {
-        const x = left + ((width - left - 16) * i) / (values.length - 1);
-        c.lineTo(x, middle - reach * Math.max(-1, Math.min(1, v / limit)));
-      });
-    } else {
-      c.setLineDash([2, 6]);
-      c.moveTo(left, middle);
-      c.lineTo(width - 16, middle);
-    }
+    c.moveTo(left, middle);
+    values.forEach((v, i) => {
+      const x = left + ((width - left) * i) / (values.length - 1);
+      c.lineTo(x, middle - height * 0.23 * Math.max(-1, Math.min(1, v / limit)));
+    });
+    if (!values.length) c.lineTo(width, middle);
     c.strokeStyle = colour;
-    c.lineWidth = 2;
+    c.lineWidth = 3;
     c.lineJoin = "round";
     c.stroke();
-    c.setLineDash([]);
   };
-  line(wave, height * 0.27, height * 0.22, "#1b2340", "Face");
-  line(wallWave, height * 0.75, height * 0.22, "#6b5a86", "Wall");
+  line(wave, height * 0.26, "#dc2740", "Face");
+  line(wallWave, height * 0.76, "#2447b5", "Wall");
+}
+
+/** The figure on the start screen: veins, arteries, then one brighter layer per
+    distance from the heart, lit in turn so a pulse seems to run outwards. */
+function drawBody() {
+  const NS = "http://www.w3.org/2000/svg";
+  const layer = (vessels, name) => {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 800 900");
+    svg.setAttribute("class", name);
+    svg.setAttribute("aria-hidden", "true");
+    for (const [width, , d] of vessels) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("stroke-width", width);
+      svg.append(path);
+    }
+    return svg;
+  };
+  $("body").prepend(
+    layer(VEINS, "veins"),
+    layer(ARTERIES, "arteries"),
+    ...Array.from({ length: BANDS }, (_, band) =>
+      layer(ARTERIES.filter((vessel) => vessel[1] === band).map(([w, b, d]) => [w + 2, b, d]), `wave wave-${band}`),
+    ),
+  );
 }
 
 function begin(width, height, isDemo) {
   picture.width = width;
   picture.height = height;
   restart();
-  $("start").hidden = true;
-  $("controls").hidden = false;
+  document.body.dataset.mode = "live";
   $("scenarios").hidden = !isDemo;
+  drawTrace();
 }
 
 function showBloodFlow(now) {
@@ -180,8 +217,7 @@ function stop(message) {
   $("verdict").textContent = IDLE;
   $("verdict").dataset.state = "idle";
   pen.clearRect(0, 0, picture.width, picture.height);
-  $("start").hidden = false;
-  $("controls").hidden = true;
+  document.body.dataset.mode = "idle";
   if (message) $("message").textContent = message;
   if (hadFocus) $("camera").focus();
 }
@@ -288,4 +324,4 @@ $("magnify").addEventListener("change", (event) => {
   magnifier = new ColourMagnifier();
 });
 window.addEventListener("resize", () => drawTrace(monitor.reading));
-drawTrace();
+drawBody();
