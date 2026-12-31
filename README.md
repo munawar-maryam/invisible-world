@@ -103,4 +103,4 @@ The methods come from published research. This is an independent implementation:
 - Lucas and Kanade, *An Iterative Image Registration Technique*, 1981
 - Viola and Jones, *Rapid Object Detection using a Boosted Cascade of Simple Features*, 2001
 
-Project by Maryam Munawar, built with AI assistance (Claude). [MIT licence](LICENSE).
+Project by Maryam Munawar. [MIT licence](LICENSE).
