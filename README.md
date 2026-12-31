@@ -2,9 +2,9 @@
 
 **See a pulse in someone's face and vibrations too small for the eye, live, with an ordinary webcam.**
 
-### [Try it in your browser](https://meryambutt123-a11y.github.io/invisible-world/)
+### [Try it in your browser](https://munawar-maryam.github.io/invisible-world/)
 
-[![Start screen: a person drawn entirely in blood vessels](docs/plate.png)](https://meryambutt123-a11y.github.io/invisible-world/)
+[![Start screen: a person drawn entirely in blood vessels](docs/plate.png)](https://munawar-maryam.github.io/invisible-world/)
 
 Nothing to install, and it works on phones. Your video never leaves your device. No camera? The page has a simulated person you can use to try to fool it.
 
